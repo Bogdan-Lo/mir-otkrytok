@@ -114,15 +114,26 @@ $("favoriteBtn").addEventListener("click", () => {
 });
 $("shareBtn").addEventListener("click", () => {
   if (!state.selected) return;
+
   const card = state.selected;
   const text = `${card.emoji} ${card.title}\n\n${card.message}`;
-  if (tg?.switchInlineQuery) {
-    tg.switchInlineQuery(text, ["users", "groups", "channels"]);
+  const cardUrl =
+    `https://t.me/MirOtkrytok_Gallery_bot/otkrytki?startapp=card_${card.id}`;
+
+  const shareUrl =
+    `https://t.me/share/url?url=${encodeURIComponent(cardUrl)}&text=${encodeURIComponent(text)}`;
+
+  if (tg?.openTelegramLink) {
+    tg.openTelegramLink(shareUrl);
   } else if (navigator.share) {
-    navigator.share({ title: card.title, text }).catch(() => {});
+    navigator.share({
+      title: card.title,
+      text,
+      url: cardUrl
+    }).catch(() => {});
   } else {
-    navigator.clipboard?.writeText(text);
-    $("shareBtn").textContent = "Текст скопирован";
+    navigator.clipboard.writeText(`${text}\n\n${cardUrl}`);
+    $("shareBtn").textContent = "Ссылка скопирована";
   }
 });
 $("randomBtn").addEventListener("click", () => {
