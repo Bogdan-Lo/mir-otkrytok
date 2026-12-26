@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import html
 import hmac
 import io
 import json
@@ -53,6 +54,7 @@ dp = Dispatcher()
 admin_sessions = {}
 password_pending = set()
 login_attempts = {}
+creator_wizards = {}
 
 SEED_CARDS = [
     {"id": 1, "title": "Цветочное настроение", "category": "Романтика", "emoji": "🌸",
@@ -284,7 +286,8 @@ async def start(message: Message):
     await message.answer(
         "💌 Добро пожаловать в «Мир открыток»!\n\n"
         "Здесь собраны открытки разных стилей с анимацией и эффектами.\n"
-        "Открой каталог или вызови открытку командой /card 1.",
+        "Открой каталог или вызови открытку командой /card 1.\n\n"
+        "Создать свою открытку: /create\nМои открытки: /mycards",
         reply_markup=open_button()
     )
 
@@ -330,6 +333,7 @@ async def admin_help(message: Message):
     await message.answer(
         "🛠 <b>Команды админ-панели</b>\n"
         "/admin_add ссылка — добавить открытку из публичного GitHub-репозитория с index.html\n"
+        "/admin_create — создать открытку через мастер\n"
         "/admin_cards — все открытки, включая скрытые\n"
         "/admin_hide ID — скрыть из общего каталога\n"
         "/admin_show ID — вернуть в общий каталог\n"
@@ -586,17 +590,143 @@ async def my_chat_card(message: Message):
     await message.answer(f"Открытка этого чата: {card['emoji']} {card['title']}",
                          reply_markup=open_button(card["id"], message.chat.id, "💌 Открыть открытку чата"))
 
+
+@dp.message(Command("create"))
+async def create_postcard(message: Message):
+    creator_wizards[message.from_user.id] = {"step": "title", "admin": False}
+    await message.answer(
+        "🎨 Давайте создадим открытку!\nНапишите её название.\n\n"
+        "Важно: на бесплатном хостинге созданные открытки могут исчезнуть после перезапуска сервера. "
+        "Сохраните текст поздравления отдельно.\nДля отмены: /cancel"
+    )
+
+@dp.message(Command("admin_create"))
+async def admin_create_postcard(message: Message):
+    if not await require_admin(message):
+        return
+    creator_wizards[message.from_user.id] = {"step": "title", "admin": True}
+    await message.answer("🎨 Создание открытки от имени администратора.\nНапишите название.\n/cancel — отмена.")
+
+@dp.message(Command("cancel"))
+async def cancel_creation(message: Message):
+    if creator_wizards.pop(message.from_user.id, None):
+        await message.answer("Создание открытки отменено.")
+    else:
+        await message.answer("Сейчас нет активного создания открытки.")
+
+@dp.message(Command("mycards"))
+async def my_created_cards(message: Message):
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("SELECT id,title FROM cards WHERE created_by=? ORDER BY id DESC", (message.from_user.id,)) as cur:
+            rows = await cur.fetchall()
+    if not rows:
+        await message.answer("У вас пока нет созданных открыток. Начните с команды /create.")
+        return
+    lines = ["🎨 <b>Ваши открытки</b> (личные):"]
+    lines.extend(f"#{row['id']} — {html.escape(row['title'])}\n/sharecard {row['id']} — получить ссылку для друга" for row in rows)
+    await message.answer("\n".join(lines), parse_mode="HTML")
+
+@dp.message(Command("sharecard"))
+async def share_created_card(message: Message):
+    parts = (message.text or "").split()
+    if len(parts) != 2 or not parts[1].isdigit():
+        await message.answer("Формат: /sharecard НОМЕР")
+        return
+    card = await get_card(int(parts[1]))
+    if not card or int(card.get("created_by") or 0) != message.from_user.id:
+        await message.answer("Можно делиться только своими открытками.")
+        return
+    token = uuid.uuid4().hex + uuid.uuid4().hex
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("INSERT INTO private_links(token,card_id,recipient_id,created_by,expires_at) VALUES(?,?,?,?,?)",
+                         (token, card["id"], 0, message.from_user.id, int(time.time()) + 30*86400))
+        await db.commit()
+    await message.answer(
+        f"🔗 Ссылка на «{html.escape(card['title'])}» готова. Её можно отправить другу; она действует 30 дней.",
+        reply_markup=open_button(label="💌 Открыть / поделиться открыткой", private_token=token),
+        parse_mode="HTML"
+    )
+
+
+async def save_created_postcard(message: Message, wizard: dict, hidden: bool):
+    uid = message.from_user.id
+    title = wizard["title"]
+    greeting = wizard["message"]
+    theme = wizard["theme"]
+    emoji = {"flower":"🌸","party":"🎉","space":"🌌","cute":"🧸","gold":"✨","sea":"🌊"}[theme]
+    folder = f"created-{uid}-{uuid.uuid4().hex[:10]}"
+    destination = IMPORTED_DIR / folder
+    destination.mkdir(parents=True, exist_ok=True)
+    safe_title, safe_message = html.escape(title), html.escape(greeting).replace("\n", "<br>")
+    backgrounds = {"flower":"linear-gradient(135deg,#542d62,#d77eaa)", "party":"linear-gradient(135deg,#7b254c,#ef9a52)", "space":"linear-gradient(135deg,#101735,#4c3b86)", "cute":"linear-gradient(135deg,#754f75,#e7a9c5)", "gold":"linear-gradient(135deg,#49351a,#c99a45)", "sea":"linear-gradient(135deg,#063c56,#55b7bd)"}
+    page = f"""<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{safe_title}</title><style>
+*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font-family:Georgia,serif;background:{backgrounds[theme]};color:#fff}}.card{{max-width:620px;width:100%;padding:48px 28px;text-align:center;border:1px solid #ffffff66;border-radius:28px;background:#ffffff18;box-shadow:0 20px 70px #0005;backdrop-filter:blur(8px)}}.emoji{{font-size:64px}}h1{{font-size:clamp(28px,7vw,46px)}}p{{font-size:22px;line-height:1.6;white-space:normal}}.sign{{margin-top:32px;opacity:.8}}</style><body><main class="card"><div class="emoji">{emoji}</div><h1>{safe_title}</h1><p>{safe_message}</p><div class="sign">С теплом 💌</div></main></body></html>"""
+    (destination / "index.html").write_text(page, encoding="utf-8")
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("INSERT INTO cards(title,category,emoji,message,theme,url,is_hidden,created_by) VALUES(?,?,?,?,?,?,?,?)",
+                         (title, "Мои открытки", emoji, greeting, theme, f"/cards-imported/{folder}/index.html", int(hidden), uid))
+        async with db.execute("SELECT last_insert_rowid()") as cur:
+            card_id = (await cur.fetchone())[0]
+        await db.commit()
+    creator_wizards.pop(uid, None)
+    if hidden:
+        await message.answer(f"✅ Открытка «{title}» создана и сохранена как личная.\nНомер: {card_id}. Команда /sharecard {card_id} выдаст ссылку для друга.\n\nНапоминание: бесплатный сервер может очистить временные файлы при перезапуске.")
+    else:
+        await message.answer(f"✅ Открытка «{title}» опубликована в общем каталоге! Номер: {card_id}.\n\nНапоминание: бесплатный сервер может очистить временные файлы при перезапуске.")
+
 @dp.message(Command("help"))
 async def help_command(message: Message):
     await message.answer(
         "Команды бота:\n/start — главное меню\n/cards — общий каталог\n/card 1 — открыть открытку №1\n"
         "/setcard 1 — назначить открытку чату (администратор группы)\n/mycard — открыть открытку чата\n"
+        "/create — создать личную открытку\n/mycards — мои открытки\n/sharecard 1 — получить ссылку для друга\n"
         "/admin — вход в панель управления (для администраторов)\n/help — эта справка"
     )
 
 @dp.message()
 async def admin_password_handler(message: Message):
     uid = message.from_user.id if message.from_user else None
+    wizard = creator_wizards.get(uid)
+    if wizard and message.text and not message.text.startswith("/"):
+        value = message.text.strip()
+        if wizard["step"] == "title":
+            if not value or len(value) > 80:
+                await message.answer("Название должно быть от 1 до 80 символов. Попробуйте ещё раз.")
+                return
+            wizard["title"] = value
+            wizard["step"] = "message"
+            await message.answer("Теперь напишите текст поздравления (до 1500 символов).")
+            return
+        if wizard["step"] == "message":
+            if not value or len(value) > 1500:
+                await message.answer("Текст должен быть от 1 до 1500 символов. Попробуйте ещё раз.")
+                return
+            wizard["message"] = value
+            wizard["step"] = "theme"
+            await message.answer("Выберите фон, отправив одно слово:\nflower — цветы 🌸\nparty — праздник 🎉\nspace — космос 🌌\ncute — милый 🧸\ngold — золотой ✨\nsea — море 🌊")
+            return
+        if wizard["step"] == "theme":
+            if value not in {"flower", "party", "space", "cute", "gold", "sea"}:
+                await message.answer("Напишите один вариант: flower, party, space, cute, gold или sea.")
+                return
+            wizard["theme"] = value
+            if wizard["admin"]:
+                if not await is_admin(uid) or admin_sessions.get(uid, 0) < time.time():
+                    creator_wizards.pop(uid, None)
+                    await message.answer("Сессия администратора истекла. Начните заново: /admin_create")
+                    return
+                wizard["step"] = "visibility"
+                await message.answer("Публиковать открытку в общем каталоге? Ответьте: public или private.")
+                return
+            await save_created_postcard(message, wizard, True)
+            return
+        if wizard["step"] == "visibility":
+            if value not in {"public", "private"}:
+                await message.answer("Ответьте public (в общий каталог) или private (скрытая).")
+                return
+            await save_created_postcard(message, wizard, value == "private")
+            return
     if uid not in password_pending or not message.text:
         return
     password_pending.discard(uid)
@@ -654,7 +784,7 @@ async def api_private_card(token: str, x_telegram_init_data: str = Header(defaul
             "SELECT card_id,recipient_id,expires_at FROM private_links WHERE token=?", (token,)
         ) as cur:
             link = await cur.fetchone()
-    if not link or int(link[1]) != int(user["id"]) or int(link[2]) < int(time.time()):
+    if not link or (int(link[1]) != 0 and int(link[1]) != int(user["id"])) or int(link[2]) < int(time.time()):
         raise HTTPException(status_code=404, detail="Ссылка недействительна или предназначена другому получателю.")
     card = await get_card(int(link[0]))
     if not card:
