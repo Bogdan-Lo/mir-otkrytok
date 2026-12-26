@@ -472,6 +472,28 @@ async def admin_send(message: Message):
     except Exception:
         await message.answer("Не получилось отправить сообщение. Проверьте, что получатель не заблокировал бота.")
 
+@dp.message(Command("admin_open"))
+async def admin_open(message: Message):
+    if not await require_admin(message):
+        return
+    parts = (message.text or "").split()
+    if len(parts) != 2 or not parts[1].isdigit():
+        await message.answer("Формат: /admin_open НОМЕР_ОТКРЫТКИ")
+        return
+    card = await get_card(int(parts[1]))
+    if not card:
+        await message.answer("Открытка не найдена.")
+        return
+    token = uuid.uuid4().hex + uuid.uuid4().hex
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("INSERT INTO private_links(token,card_id,recipient_id,created_by,expires_at) VALUES(?,?,?,?,?)",
+                         (token, card["id"], message.from_user.id, message.from_user.id, int(time.time()) + 30*86400))
+        await db.commit()
+    await message.answer(
+        f"🔒 Ссылка для просмотра «{card['title']}» доступна только вашему Telegram-аккаунту в течение 30 дней.",
+        reply_markup=open_button(label="👁 Открыть скрытую открытку", private_token=token)
+    )
+
 @dp.message(Command("admin_grant"))
 async def admin_grant(message: Message):
     if not is_owner(message.from_user.id):
