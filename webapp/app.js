@@ -102,6 +102,13 @@ function showCard(id) {
     (state.privateCard?.id === id ? state.privateCard : null);
   if (!card) return;
   state.selected = card;
+  if (card.url) {
+    $("viewer").classList.add("hidden");
+    $("cardFrame").src = card.url;
+    $("cardExperience").classList.remove("hidden");
+    if (tg?.BackButton) tg.BackButton.show();
+    return;
+  }
   $("largeCard").className = `large-card theme-${card.theme}`;
   $("largeEmoji").textContent = card.emoji;
   $("largeCategory").textContent = card.category;
@@ -130,7 +137,7 @@ function openFromStartParam() {
 }
 
 $("closeViewer").addEventListener("click", closeCard);
-$("openCardBtn").addEventListener("click", () => { if (!state.selected?.url) return; $("cardFrame").src = state.selected.url; $("cardExperience").classList.remove("hidden"); });
+$("openCardBtn").addEventListener("click", () => { if (!state.selected?.url) return; $("viewer").classList.add("hidden"); $("cardFrame").src = state.selected.url; $("cardExperience").classList.remove("hidden"); });
 $("closeExperience").addEventListener("click", () => { $("cardExperience").classList.add("hidden"); $("cardFrame").src = "about:blank"; });
 $("favoriteBtn").addEventListener("click", () => {
   if (state.selected) toggleFavorite(state.selected.id);
