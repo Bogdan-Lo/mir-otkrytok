@@ -110,6 +110,7 @@ function showCard(id) {
   $("viewer").classList.remove("hidden");
   updateFavoriteButton();
   $("openCardBtn").style.display = card.url ? "block" : "none";
+  $("shareBtn").style.display = card.is_hidden ? "none" : "block";
   if (tg?.BackButton) tg.BackButton.show();
 }
 function closeCard() {
