@@ -95,6 +95,7 @@ function showCard(id) {
   $("largeMessage").textContent = card.message;
   $("viewer").classList.remove("hidden");
   updateFavoriteButton();
+  $("openCardBtn").style.display = card.url ? "block" : "none";
   if (tg?.BackButton) tg.BackButton.show();
 }
 function closeCard() {
@@ -109,6 +110,8 @@ function openFromStartParam() {
 }
 
 $("closeViewer").addEventListener("click", closeCard);
+$("openCardBtn").addEventListener("click", () => { if (!state.selected?.url) return; $("cardFrame").src = state.selected.url; $("cardExperience").classList.remove("hidden"); });
+$("closeExperience").addEventListener("click", () => { $("cardExperience").classList.add("hidden"); $("cardFrame").src = "about:blank"; });
 $("favoriteBtn").addEventListener("click", () => {
   if (state.selected) toggleFavorite(state.selected.id);
 });

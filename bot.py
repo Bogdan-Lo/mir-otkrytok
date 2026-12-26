@@ -55,6 +55,9 @@ CARDS = [
     {"id": 6, "title": "Морской бриз", "category": "Пожелания",
      "emoji": "🌊", "message": "Пусть на душе всегда будет спокойно и светло!",
      "theme": "sea"},
+    {"id": 7, "title": "С Новым 2027 годом!", "category": "Новый год",
+     "emoji": "🎆", "message": "Интерактивная открытка с анимацией и музыкой.",
+     "theme": "gold", "url": "/static/cards/new-year-2027/index.html"},
 ]
 
 async def init_db():
