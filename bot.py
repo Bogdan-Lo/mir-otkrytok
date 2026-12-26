@@ -95,6 +95,12 @@ async def init_db():
             )
         """)
         await db.execute("""
+            CREATE TABLE IF NOT EXISTS chat_settings (
+                chat_id INTEGER PRIMARY KEY, card_id INTEGER NOT NULL,
+                updated_by INTEGER, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        await db.execute("""
             CREATE TABLE IF NOT EXISTS private_links (
                 token TEXT PRIMARY KEY, card_id INTEGER NOT NULL,
                 recipient_id INTEGER NOT NULL, created_by INTEGER NOT NULL,
