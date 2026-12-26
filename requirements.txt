@@ -1,1 +1,6 @@
-aiogram==3.22.0\naiosqlite==0.21.0\nfastapi==0.115.12\nuvicorn[standard]==0.34.2\npython-dotenv==1.1.0\nhttpx==0.28.1\n
+aiogram==3.22.0
+aiosqlite==0.21.0
+fastapi==0.115.12
+uvicorn[standard]==0.34.2
+python-dotenv==1.1.0
+httpx==0.28.1
