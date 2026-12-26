@@ -647,50 +647,6 @@ async def share_created_card(message: Message):
         parse_mode="HTML"
     )
 
-@dp.message()
-async def postcard_creation_input(message: Message):
-    uid = message.from_user.id if message.from_user else None
-    wizard = creator_wizards.get(uid)
-    if not wizard or not message.text or message.text.startswith("/"):
-        return
-    value = message.text.strip()
-    if wizard["step"] == "title":
-        if not value or len(value) > 80:
-            await message.answer("Название должно быть от 1 до 80 символов. Попробуйте ещё раз.")
-            return
-        wizard["title"] = value
-        wizard["step"] = "message"
-        await message.answer("Теперь напишите текст поздравления (до 1500 символов).")
-        return
-    if wizard["step"] == "message":
-        if not value or len(value) > 1500:
-            await message.answer("Текст должен быть от 1 до 1500 символов. Попробуйте ещё раз.")
-            return
-        wizard["message"] = value
-        wizard["step"] = "theme"
-        await message.answer("Выберите фон, отправив одно слово:\nflower — цветы 🌸\nparty — праздник 🎉\nspace — космос 🌌\ncute — милый 🧸\ngold — золотой ✨\nsea — море 🌊")
-        return
-    if wizard["step"] == "theme":
-        themes = {"flower": "🌸", "party": "🎉", "space": "🌌", "cute": "🧸", "gold": "✨", "sea": "🌊"}
-        if value not in themes:
-            await message.answer("Напишите один вариант: flower, party, space, cute, gold или sea.")
-            return
-        wizard["theme"] = value
-        if wizard["admin"]:
-            if not await is_admin(uid) or admin_sessions.get(uid, 0) < time.time():
-                creator_wizards.pop(uid, None)
-                await message.answer("Сессия администратора истекла. Начните заново: /admin_create")
-                return
-            wizard["step"] = "visibility"
-            await message.answer("Публиковать открытку в общем каталоге? Ответьте: public или private.")
-            return
-        await save_created_postcard(message, wizard, True)
-        return
-    if wizard["step"] == "visibility":
-        if value not in {"public", "private"}:
-            await message.answer("Ответьте public (в общий каталог) или private (скрытая).")
-            return
-        await save_created_postcard(message, wizard, value == "private")
 
 async def save_created_postcard(message: Message, wizard: dict, hidden: bool):
     uid = message.from_user.id
@@ -729,6 +685,46 @@ async def help_command(message: Message):
 @dp.message()
 async def admin_password_handler(message: Message):
     uid = message.from_user.id if message.from_user else None
+    wizard = creator_wizards.get(uid)
+    if wizard and message.text and not message.text.startswith("/"):
+        value = message.text.strip()
+        if wizard["step"] == "title":
+            if not value or len(value) > 80:
+                await message.answer("Название должно быть от 1 до 80 символов. Попробуйте ещё раз.")
+                return
+            wizard["title"] = value
+            wizard["step"] = "message"
+            await message.answer("Теперь напишите текст поздравления (до 1500 символов).")
+            return
+        if wizard["step"] == "message":
+            if not value or len(value) > 1500:
+                await message.answer("Текст должен быть от 1 до 1500 символов. Попробуйте ещё раз.")
+                return
+            wizard["message"] = value
+            wizard["step"] = "theme"
+            await message.answer("Выберите фон, отправив одно слово:\nflower — цветы 🌸\nparty — праздник 🎉\nspace — космос 🌌\ncute — милый 🧸\ngold — золотой ✨\nsea — море 🌊")
+            return
+        if wizard["step"] == "theme":
+            if value not in {"flower", "party", "space", "cute", "gold", "sea"}:
+                await message.answer("Напишите один вариант: flower, party, space, cute, gold или sea.")
+                return
+            wizard["theme"] = value
+            if wizard["admin"]:
+                if not await is_admin(uid) or admin_sessions.get(uid, 0) < time.time():
+                    creator_wizards.pop(uid, None)
+                    await message.answer("Сессия администратора истекла. Начните заново: /admin_create")
+                    return
+                wizard["step"] = "visibility"
+                await message.answer("Публиковать открытку в общем каталоге? Ответьте: public или private.")
+                return
+            await save_created_postcard(message, wizard, True)
+            return
+        if wizard["step"] == "visibility":
+            if value not in {"public", "private"}:
+                await message.answer("Ответьте public (в общий каталог) или private (скрытая).")
+                return
+            await save_created_postcard(message, wizard, value == "private")
+            return
     if uid not in password_pending or not message.text:
         return
     password_pending.discard(uid)
