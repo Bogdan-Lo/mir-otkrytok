@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#17142b">
+  <title>Мир открыток</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-mark">✉</div>
+      <div>
+        <div class="eyebrow">ТВОЯ МАЛЕНЬКАЯ ВСЕЛЕННАЯ</div>
+        <h1>Мир открыток</h1>
+      </div>
+      <button class="icon-button" id="randomBtn" aria-label="Случайная открытка">✦</button>
+    </header>
+
+    <section class="hero">
+      <div class="hero-orbit orbit-one"></div>
+      <div class="hero-orbit orbit-two"></div>
+      <div class="hero-copy">
+        <span class="hero-tag">КОЛЛЕКЦИЯ НАСТРОЕНИЙ</span>
+        <h2>Скажи красиво.<br><em>Почувствуй больше.</em></h2>
+        <p>Открытки для тёплых слов, важных дат и просто хорошего дня.</p>
+      </div>
+      <div class="hero-spark">✧</div>
+    </section>
+
+    <nav class="tabs" aria-label="Разделы">
+      <button class="tab active" data-tab="all">Все</button>
+      <button class="tab" data-tab="favorites">Избранное <span id="favCount">0</span></button>
+    </nav>
+
+    <section class="section-heading">
+      <div>
+        <div class="eyebrow">ВЫБЕРИ СВОЁ НАСТРОЕНИЕ</div>
+        <h2 id="sectionTitle">Все открытки</h2>
+      </div>
+      <span class="collection-count" id="collectionCount"></span>
+    </section>
+
+    <main id="cardGrid" class="card-grid" aria-live="polite">
+      <div class="loading">Загружаем открытки…</div>
+    </main>
+
+    <section id="viewer" class="viewer hidden" aria-modal="true" role="dialog">
+      <button class="close-viewer" id="closeViewer" aria-label="Закрыть">×</button>
+      <div id="largeCard" class="large-card">
+        <div class="card-stars">✦　·　✧　·　✦</div>
+        <div class="large-emoji" id="largeEmoji">🌸</div>
+        <div class="large-category" id="largeCategory"></div>
+        <h2 id="largeTitle"></h2>
+        <p id="largeMessage"></p>
+        <div class="card-signoff">С теплом ✨</div>
+        <div class="confetti" aria-hidden="true"></div>
+      </div>
+      <div class="viewer-actions">
+        <button class="primary-button" id="shareBtn">↗ Поделиться в Telegram</button>
+        <button class="secondary-button" id="favoriteBtn">♡ В избранное</button>
+      </div>
+    </section>
+
+    <footer>СОЗДАНО, ЧТОБЫ ДЕЛИТЬСЯ ТЕПЛОМ <span>✦</span></footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

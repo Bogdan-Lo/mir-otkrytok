@@ -1,0 +1,140 @@
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const state = { cards: [], tab: "all", selected: null };
+const $ = (id) => document.getElementById(id);
+const favoriteKey = "postcards_favorites_v1";
+
+function getFavorites() {
+  try { return JSON.parse(localStorage.getItem(favoriteKey) || "[]"); }
+  catch { return []; }
+}
+function saveFavorites(ids) {
+  localStorage.setItem(favoriteKey, JSON.stringify(ids));
+  updateFavoriteCount();
+}
+function updateFavoriteCount() {
+  $("favCount").textContent = getFavorites().length;
+}
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[ch]));
+}
+
+async function loadCards() {
+  try {
+    const response = await fetch("/api/cards");
+    if (!response.ok) throw new Error("Не удалось загрузить каталог");
+    const data = await response.json();
+    state.cards = data.cards;
+    updateFavoriteCount();
+    render();
+    openFromStartParam();
+  } catch (error) {
+    $("cardGrid").innerHTML = `<div class="empty">${escapeHtml(error.message)}. Попробуйте перезапустить приложение.</div>`;
+  }
+}
+
+function render() {
+  const favorites = getFavorites();
+  const cards = state.tab === "favorites"
+    ? state.cards.filter(card => favorites.includes(card.id))
+    : state.cards;
+  $("sectionTitle").textContent = state.tab === "favorites" ? "Избранное" : "Все открытки";
+  $("collectionCount").textContent = `${cards.length} ${cards.length === 1 ? "открытка" : "открыток"}`;
+  if (!cards.length) {
+    $("cardGrid").innerHTML = '<div class="empty">Пока здесь пусто. Добавьте открытку в избранное ♡</div>';
+    return;
+  }
+  $("cardGrid").innerHTML = cards.map(card => `
+    <article class="postcard-tile">
+      <button class="tile-open" data-open="${card.id}" style="all:unset;display:block;width:100%;cursor:pointer">
+        <div class="art theme-${escapeHtml(card.theme)}">
+          <div class="art-emoji">${escapeHtml(card.emoji)}</div>
+          <div class="art-label">${escapeHtml(card.title)}</div>
+          <div class="art-category">${escapeHtml(card.category)}</div>
+        </div>
+      </button>
+      <div class="tile-meta">
+        <div style="min-width:0">
+          <div class="tile-title">${escapeHtml(card.title)}</div>
+          <div class="tile-category">${escapeHtml(card.category)}</div>
+        </div>
+        <button class="tile-fav" data-fav="${card.id}" aria-label="В избранное">${favorites.includes(card.id) ? "♥" : "♡"}</button>
+      </div>
+    </article>
+  `).join("");
+  document.querySelectorAll("[data-open]").forEach(button =>
+    button.addEventListener("click", () => showCard(Number(button.dataset.open))));
+  document.querySelectorAll("[data-fav]").forEach(button =>
+    button.addEventListener("click", () => toggleFavorite(Number(button.dataset.fav))));
+}
+
+function toggleFavorite(id) {
+  let favorites = getFavorites();
+  favorites = favorites.includes(id) ? favorites.filter(x => x !== id) : [...favorites, id];
+  saveFavorites(favorites);
+  render();
+  if (state.selected?.id === id) updateFavoriteButton();
+}
+function updateFavoriteButton() {
+  if (!state.selected) return;
+  const active = getFavorites().includes(state.selected.id);
+  $("favoriteBtn").textContent = active ? "♥ В избранном" : "♡ В избранное";
+}
+
+function showCard(id) {
+  const card = state.cards.find(item => item.id === id);
+  if (!card) return;
+  state.selected = card;
+  $("largeCard").className = `large-card theme-${card.theme}`;
+  $("largeEmoji").textContent = card.emoji;
+  $("largeCategory").textContent = card.category;
+  $("largeTitle").textContent = card.title;
+  $("largeMessage").textContent = card.message;
+  $("viewer").classList.remove("hidden");
+  updateFavoriteButton();
+  if (tg?.BackButton) tg.BackButton.show();
+}
+function closeCard() {
+  $("viewer").classList.add("hidden");
+  state.selected = null;
+  if (tg?.BackButton) tg.BackButton.hide();
+}
+function openFromStartParam() {
+  const param = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("startapp") || "";
+  const match = param.match(/(?:^|_)card_(\d+)$/) || param.match(/^card_(\d+)$/);
+  if (match) showCard(Number(match[1]));
+}
+
+$("closeViewer").addEventListener("click", closeCard);
+$("favoriteBtn").addEventListener("click", () => {
+  if (state.selected) toggleFavorite(state.selected.id);
+});
+$("shareBtn").addEventListener("click", () => {
+  if (!state.selected) return;
+  const card = state.selected;
+  const text = `${card.emoji} ${card.title}\n\n${card.message}`;
+  if (tg?.switchInlineQuery) {
+    tg.switchInlineQuery(text, ["users", "groups", "channels"]);
+  } else if (navigator.share) {
+    navigator.share({ title: card.title, text }).catch(() => {});
+  } else {
+    navigator.clipboard?.writeText(text);
+    $("shareBtn").textContent = "Текст скопирован";
+  }
+});
+$("randomBtn").addEventListener("click", () => {
+  if (!state.cards.length) return;
+  const card = state.cards[Math.floor(Math.random() * state.cards.length)];
+  showCard(card.id);
+});
+document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", () => {
+  state.tab = tab.dataset.tab;
+  document.querySelectorAll(".tab").forEach(item => item.classList.toggle("active", item === tab));
+  render();
+}));
+if (tg?.BackButton) tg.BackButton.onClick(closeCard);
+
+loadCards();
