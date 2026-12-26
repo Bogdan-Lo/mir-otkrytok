@@ -28,11 +28,24 @@ async function loadCards() {
     if (!response.ok) throw new Error("Не удалось загрузить каталог");
     const data = await response.json();
     state.cards = data.cards;
+    const param = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("startapp") || "";
+    const privateMatch = param.match(/^private_([a-f0-9]{32,})$/i);
+    if (privateMatch) {
+      const privateResponse = await fetch("/api/private-card/" + encodeURIComponent(privateMatch[1]), {
+        headers: { "X-Telegram-Init-Data": tg?.initData || "" }
+      });
+      if (!privateResponse.ok) {
+        const error = await privateResponse.json().catch(() => ({}));
+        throw new Error(error.detail || "Не удалось открыть персональную открытку");
+      }
+      const privateData = await privateResponse.json();
+      state.cards.push(privateData.card);
+    }
     updateFavoriteCount();
     render();
     openFromStartParam();
   } catch (error) {
-    $("cardGrid").innerHTML = `<div class="empty">${escapeHtml(error.message)}. Попробуйте перезапустить приложение.</div>`;
+    $("cardGrid").innerHTML = `<div class="empty">${escapeHtml(error.message)}.</div>`;
   }
 }
 
@@ -105,6 +118,12 @@ function closeCard() {
 }
 function openFromStartParam() {
   const param = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("startapp") || "";
+  const privateMatch = param.match(/^private_([a-f0-9]{32,})$/i);
+  if (privateMatch) {
+    const card = state.cards[state.cards.length - 1];
+    if (card) showCard(card.id);
+    return;
+  }
   const match = param.match(/(?:^|_)card_(\d+)$/) || param.match(/^card_(\d+)$/);
   if (match) showCard(Number(match[1]));
 }
@@ -117,24 +136,13 @@ $("favoriteBtn").addEventListener("click", () => {
 });
 $("shareBtn").addEventListener("click", () => {
   if (!state.selected) return;
-
   const card = state.selected;
   const text = `${card.emoji} ${card.title}\n\n${card.message}`;
-  const cardUrl =
-    `https://t.me/MirOtkrytok_Gallery_bot/otkrytki?startapp=card_${card.id}`;
-
-  const shareUrl =
-    `https://t.me/share/url?url=${encodeURIComponent(cardUrl)}&text=${encodeURIComponent(text)}`;
-
-  if (tg?.openTelegramLink) {
-    tg.openTelegramLink(shareUrl);
-  } else if (navigator.share) {
-    navigator.share({
-      title: card.title,
-      text,
-      url: cardUrl
-    }).catch(() => {});
-  } else {
+  const cardUrl = `https://t.me/MirOtkrytok_Gallery_bot/otkrytki?startapp=card_${card.id}`;
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(cardUrl)}&text=${encodeURIComponent(text)}`;
+  if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
+  else if (navigator.share) navigator.share({ title: card.title, text, url: cardUrl }).catch(() => {});
+  else {
     navigator.clipboard.writeText(`${text}\n\n${cardUrl}`);
     $("shareBtn").textContent = "Ссылка скопирована";
   }
