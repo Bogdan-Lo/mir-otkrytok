@@ -1,7 +1,7 @@
 const tg = window.Telegram?.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 
-const state = { cards: [], tab: "all", selected: null };
+const state = { cards: [], privateCard: null, tab: "all", selected: null };
 const $ = (id) => document.getElementById(id);
 const favoriteKey = "postcards_favorites_v1";
 
@@ -39,7 +39,7 @@ async function loadCards() {
         throw new Error(error.detail || "Не удалось открыть персональную открытку");
       }
       const privateData = await privateResponse.json();
-      state.cards.push(privateData.card);
+      state.privateCard = privateData.card;
     }
     updateFavoriteCount();
     render();
@@ -98,7 +98,8 @@ function updateFavoriteButton() {
 }
 
 function showCard(id) {
-  const card = state.cards.find(item => item.id === id);
+  const card = state.cards.find(item => item.id === id) ||
+    (state.privateCard?.id === id ? state.privateCard : null);
   if (!card) return;
   state.selected = card;
   $("largeCard").className = `large-card theme-${card.theme}`;
@@ -120,8 +121,7 @@ function openFromStartParam() {
   const param = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("startapp") || "";
   const privateMatch = param.match(/^private_([a-f0-9]{32,})$/i);
   if (privateMatch) {
-    const card = state.cards[state.cards.length - 1];
-    if (card) showCard(card.id);
+    if (state.privateCard) showCard(state.privateCard.id);
     return;
   }
   const match = param.match(/(?:^|_)card_(\d+)$/) || param.match(/^card_(\d+)$/);
