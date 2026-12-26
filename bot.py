@@ -38,7 +38,8 @@ DB_PATH = os.getenv("DB_PATH", "postcards.sqlite3")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 OWNER_IDS = {int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x.isdigit()}
 WEB_DIR = Path(__file__).parent / "webapp"
-IMPORTED_DIR = WEB_DIR / "cards" / "imported"
+IMPORTED_DIR = Path(DB_PATH).resolve().parent / "imported_cards"
+IMPORTED_DIR.mkdir(parents=True, exist_ok=True)
 
 if not BOT_TOKEN:
     raise RuntimeError("Укажите BOT_TOKEN в .env")
@@ -259,7 +260,7 @@ async def import_github_repository(repo_url, creator_id):
         shutil.rmtree(destination, ignore_errors=True)
         raise
     title = re.sub(r"[-_]+", " ", repo).strip().title() or "Новая открытка"
-    url = f"/static/cards/imported/{folder_name}/{index_path}"
+    url = f"/cards-imported/{folder_name}/{index_path}"
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute("""
             INSERT INTO cards(title,category,emoji,message,theme,url,source_repo,created_by)
@@ -335,6 +336,7 @@ async def admin_help(message: Message):
         "/admin_delete ID — удалить открытку\n"
         "/admin_users — список пользователей, которые запускали бота\n"
         "/admin_send ID USER_ID — отправить открытку выбранному пользователю\n"
+        "/admin_open ID — открыть скрытую открытку самому администратору\n"
         "/admin_grant USER_ID — выдать права администратора (только владелец)\n"
         "/admin_revoke USER_ID — забрать права (только владелец)",
         parse_mode="HTML"
@@ -411,9 +413,9 @@ async def admin_delete(message: Message):
         await db.execute("DELETE FROM cards WHERE id=?", (card["id"],))
         await db.execute("DELETE FROM private_links WHERE card_id=?", (card["id"],))
         await db.commit()
-    if card.get("url", "").startswith("/static/cards/imported/"):
-        relative = card["url"].removeprefix("/static/")
-        target = (WEB_DIR / relative).resolve()
+    if card.get("url", "").startswith("/cards-imported/"):
+        relative = card["url"].removeprefix("/cards-imported/")
+        target = (IMPORTED_DIR / relative).resolve()
         if target.is_relative_to(IMPORTED_DIR.resolve()):
             folder = target
             while folder.parent != IMPORTED_DIR.resolve() and folder.parent.is_relative_to(IMPORTED_DIR.resolve()):
@@ -632,6 +634,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Мир открыток", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+app.mount("/cards-imported", StaticFiles(directory=IMPORTED_DIR), name="imported_cards")
 
 @app.get("/")
 async def index():
